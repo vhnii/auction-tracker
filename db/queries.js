@@ -19,7 +19,7 @@ const insertUpcomingAuctionStmt = db.prepare(`
 `);
 
 const touchUpcomingAuctionStmt = db.prepare(`
-  UPDATE auctions SET title = ?, url = ?, catastral_unit = ?, time_left = ?, last_seen_at = ?
+  UPDATE auctions SET title = ?, url = ?, catastral_unit = ?, time_left = ?, last_seen_at = ?, ended_at = NULL, outcome = NULL
   WHERE auction_id = ? AND phase = 'registration'
 `);
 
@@ -32,6 +32,7 @@ const insertSnapshotStmt = db.prepare(`
 `);
 
 const activeAuctionIdsStmt = db.prepare(`SELECT id, auction_id FROM auctions WHERE ended_at IS NULL AND phase = 'active'`);
+const registrationAuctionIdsStmt = db.prepare(`SELECT id, auction_id FROM auctions WHERE ended_at IS NULL AND phase = 'registration'`);
 
 const endAuctionStmt = db.prepare(`UPDATE auctions SET ended_at = ? WHERE id = ?`);
 
@@ -54,7 +55,7 @@ const auctionsByStatusStmt = {
     SELECT a.auction_id, a.title, a.url, a.catastral_unit, a.starting_price, a.time_left, a.ended_at, a.ends_at, a.outcome, a.phase,
       (SELECT local_path FROM auction_images i WHERE i.auction_id = a.id ORDER BY sort_order LIMIT 1) AS thumbnail
     FROM auctions a
-    WHERE a.phase = 'registration'
+    WHERE a.ended_at IS NULL AND a.phase = 'registration'
     ORDER BY a.last_seen_at DESC
   `),
   all: db.prepare(`
@@ -168,6 +169,7 @@ export function recordScrape(items) {
 
 export function recordUpcomingAuctions(items) {
   const now = new Date().toISOString();
+  const seenAuctionIds = new Set(items.map((item) => item.id));
 
   db.exec('BEGIN');
   try {
@@ -181,6 +183,14 @@ export function recordUpcomingAuctions(items) {
         touchUpcomingAuctionStmt.run(item.title, item.url, item.catastralUnit || null, item.timeLeft, now, item.id);
       }
       // if it already exists as 'active' or already ended, the aktiiv scrape owns it — leave untouched
+    }
+
+    // dropped out of the registration feed without showing up in the aktiiv feed
+    // (cancelled, sent to reappraisal, ...) — end it like the aktiiv scrape does
+    for (const row of registrationAuctionIdsStmt.all()) {
+      if (!seenAuctionIds.has(row.auction_id)) {
+        endAuctionStmt.run(now, row.id);
+      }
     }
 
     db.exec('COMMIT');
