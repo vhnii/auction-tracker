@@ -14,7 +14,8 @@ function parseListingRows($) {
       // multi-property auctions list one link per cadastral unit; .text() on the
       // set would concatenate them with no separator (the whitespace between the
       // anchors belongs to the parent, not to any anchor)
-      catastralUnit: $(el).find('a[href*="maaamet.ee"]').map((_j, a) => $(a).text().trim()).get().join(' '),
+      // site switched from xgis.maaamet.ee to ky.kataster.ee links — match both
+      catastralUnit: $(el).find('a[href*="maaamet.ee"], a[href*="kataster.ee"]').map((_j, a) => $(a).text().trim()).get().join(' '),
     });
   });
   return items;
