@@ -29,6 +29,11 @@ html(lang="et")
               i(data-lucide="alert-triangle" style="width:13px;height:13px")
               span= detail.status
           h1(class="text-lg font-semibold text-slate-900 mb-3")= auction.title
+          if priceChange
+            div(class=`inline-flex items-center gap-1.5 px-2.5 py-1.5 mb-3 rounded-lg border text-sm font-bold ${priceChange.pct < 0 ? 'border-red-200 bg-red-50 text-red-700' : 'border-green-200 bg-green-50 text-green-700'}`)
+              i(data-lucide=priceChange.pct < 0 ? 'trending-down' : 'trending-up' style="width:15px;height:15px")
+              span(class="font-mono tabular-nums")= priceChange.label
+              span(class="text-xs font-medium opacity-75")= `vs ${priceChange.firstPrice} (${priceChange.firstDate})`
 
           div(class="flex items-center gap-5 flex-wrap")
             div
@@ -49,11 +54,31 @@ html(lang="et")
       if priceHistory.length > 1
         div(class="bg-white rounded-2xl border border-slate-200 p-5")
           h2(class="text-sm font-semibold text-slate-900 uppercase tracking-wide mb-3") Hinna ajalugu
-          ul(class="text-sm divide-y divide-slate-100")
-            each entry, idx in priceHistory
-              li(class="flex items-center justify-between py-2")
-                span(class=idx === 0 ? "font-mono font-semibold text-slate-900 tabular-nums" : "font-mono text-slate-400 tabular-nums")= entry.price
-                span(class="text-xs text-slate-400")= entry.date
+          table(class="w-full text-sm")
+            thead
+              tr(class="text-left text-[10px] font-medium text-slate-400 uppercase tracking-widest")
+                th(class="pb-2 font-medium") Kuupäev
+                th(class="pb-2 font-medium") Oksjon
+                th(class="pb-2 font-medium text-right") Hind
+                th(class="pb-2 font-medium text-right") Muutus
+            tbody(class="divide-y divide-slate-100")
+              each entry in priceHistory
+                tr(class=entry.isCurrent ? "text-slate-900" : "text-slate-500")
+                  td(class="py-2 text-xs tabular-nums")= entry.date
+                  td(class="py-2 text-xs")
+                    if entry.isCurrent
+                      span(class="font-mono") ##{entry.auctionId}
+                      span(class="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-600 uppercase") see oksjon
+                    else
+                      a(href=`/auction/${entry.auctionId}` class="font-mono text-blue-500 hover:text-blue-700") ##{entry.auctionId}
+                  td(class=`py-2 text-right font-mono tabular-nums ${entry.isCurrent ? 'font-semibold' : ''}`)= entry.price
+                  td(class="py-2 text-right")
+                    if entry.change
+                      span(class=`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-mono text-xs font-bold tabular-nums ${entry.changePct < 0 ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`)
+                        i(data-lucide=entry.changePct < 0 ? 'arrow-down' : 'arrow-up' style="width:11px;height:11px")
+                        = entry.change
+                    else
+                      span(class="text-xs text-slate-300") —
 
       if detail
         div(class="bg-white rounded-2xl border border-slate-200 p-5")

@@ -1,7 +1,7 @@
 import express from 'express'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseDaysLeft, parseDurationMs, formatPrice } from './utils/parse.js'
+import { parseDaysLeft, parseDurationMs, formatPrice, formatPercent, formatDate } from './utils/parse.js'
 import { toThumbPath } from './utils/images.js'
 import { getAuctions, getAuctionWithDetail } from './db/queries.js'
 import { startScheduler, runScrape } from './scheduler.js'
@@ -45,7 +45,7 @@ app.get('/', (req, res) => {
       endsAt: row.ends_at || null,
       thumbnail: row.thumbnail ? `/images/${toThumbPath(row.thumbnail)}` : null,
       ended: Boolean(row.ended_at),
-      endedAt: row.ended_at ? new Date(row.ended_at).toLocaleDateString('et-EE') : null,
+      endedAt: row.ended_at ? formatDate(row.ended_at) : null,
       outcome: row.outcome,
       upcoming: row.phase === 'registration',
     }))
@@ -89,6 +89,11 @@ app.get('/auction/:id', (req, res) => {
 
   const { auction, detail, images, priceHistory } = data;
 
+  const firstEntry = priceHistory[priceHistory.length - 1];
+  const totalChangePct = priceHistory.length > 1 && firstEntry.price
+    ? ((auction.starting_price - firstEntry.price) / firstEntry.price) * 100
+    : 0;
+
   res.render('auction-detail', {
     auction: {
       id: auction.auction_id,
@@ -105,9 +110,21 @@ app.get('/auction/:id', (req, res) => {
       thumb: `/images/${toThumbPath(img.local_path)}`,
     })),
     priceHistory: priceHistory.map((row) => ({
+      auctionId: row.auctionId,
+      isCurrent: row.auctionId === auction.auction_id,
       price: formatPrice(row.price),
-      date: new Date(row.scraped_at).toLocaleDateString('et-EE'),
+      date: formatDate(row.at),
+      changePct: row.changePct,
+      change: row.changePct === null ? null : formatPercent(row.changePct),
     })),
+    priceChange: totalChangePct
+      ? {
+          pct: totalChangePct,
+          label: formatPercent(totalChangePct),
+          firstPrice: formatPrice(firstEntry.price),
+          firstDate: formatDate(firstEntry.at),
+        }
+      : null,
   });
 })
 

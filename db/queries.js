@@ -1,5 +1,5 @@
 import db from './db.js';
-import { parsePrice, parseDurationMs } from '../utils/parse.js';
+import { parsePrice, parseDurationMs, parsePropertyKey } from '../utils/parse.js';
 
 const getAuctionStmt = db.prepare('SELECT * FROM auctions WHERE auction_id = ?');
 
@@ -95,9 +95,9 @@ const upsertDetailStmt = db.prepare(`
     auction_id, address, city, deposit, current_price, status,
     registration_start, registration_end, auction_start, auction_end,
     announcement_header, announcement_date, announcement_body, announcement_menetluse_nr,
-    announcement_provider, announcement_publisher, announcement_number, scraped_at
+    announcement_provider, announcement_publisher, announcement_number, property_key, scraped_at
   )
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(auction_id) DO UPDATE SET
     address = excluded.address,
     city = excluded.city,
@@ -115,6 +115,7 @@ const upsertDetailStmt = db.prepare(`
     announcement_provider = excluded.announcement_provider,
     announcement_publisher = excluded.announcement_publisher,
     announcement_number = excluded.announcement_number,
+    property_key = excluded.property_key,
     scraped_at = excluded.scraped_at
 `);
 
@@ -127,7 +128,19 @@ const insertImageStmt = db.prepare(`
 const auctionByPublicIdStmt = db.prepare('SELECT * FROM auctions WHERE auction_id = ?');
 const detailByAuctionRowIdStmt = db.prepare('SELECT * FROM auction_details WHERE auction_id = ?');
 const imagesByAuctionRowIdStmt = db.prepare('SELECT * FROM auction_images WHERE auction_id = ? ORDER BY sort_order');
-const priceHistoryByAuctionRowIdStmt = db.prepare('SELECT price, scraped_at FROM price_history WHERE auction_id = ? ORDER BY scraped_at ASC');
+// registration-phase auctions get no price_history rows until they go active,
+// so fall back to the listing's starting price as of when it was first seen
+const priceTimelineSelect = `
+  SELECT a.auction_id, COALESCE(p.price, a.starting_price) AS price, COALESCE(p.scraped_at, a.first_seen_at) AS at
+  FROM auctions a
+  LEFT JOIN price_history p ON p.auction_id = a.id
+`;
+const priceTimelineByAuctionRowIdStmt = db.prepare(`${priceTimelineSelect} WHERE a.id = ?`);
+const priceTimelineByPropertyKeyStmt = db.prepare(`
+  ${priceTimelineSelect}
+  JOIN auction_details d ON d.auction_id = a.id
+  WHERE d.property_key = ?
+`);
 
 export function recordScrape(items) {
   const now = new Date().toISOString();
@@ -265,6 +278,7 @@ export function saveAuctionDetail(auctionRowId, detail, imageRecords) {
       detail.announcement.provider,
       detail.announcement.publisher,
       detail.announcement.number,
+      parsePropertyKey({ body: detail.announcement.body, address: detail.address, city: detail.city }),
       now
     );
 
@@ -284,17 +298,31 @@ export function getAuctionWithDetail(publicId) {
   const auction = auctionByPublicIdStmt.get(publicId);
   if (!auction) return null;
 
+  const detail = detailByAuctionRowIdStmt.get(auction.id) || null;
+
+  // all listings of the same property (re-listings get a new okid), keeping
+  // only the points where the price changed
+  const timelineRows = detail?.property_key
+    ? priceTimelineByPropertyKeyStmt.all(detail.property_key)
+    : priceTimelineByAuctionRowIdStmt.all(auction.id);
+  timelineRows.sort((a, b) => a.at.localeCompare(b.at));
+
   const priceHistory = [];
-  for (const row of priceHistoryByAuctionRowIdStmt.all(auction.id)) {
-    if (priceHistory.length === 0 || priceHistory[priceHistory.length - 1].price !== row.price) {
-      priceHistory.push(row);
-    }
+  for (const row of timelineRows) {
+    const prev = priceHistory[priceHistory.length - 1];
+    if (prev && prev.price === row.price) continue;
+    priceHistory.push({
+      auctionId: row.auction_id,
+      price: row.price,
+      at: row.at,
+      changePct: prev && prev.price ? ((row.price - prev.price) / prev.price) * 100 : null,
+    });
   }
   priceHistory.reverse();
 
   return {
     auction,
-    detail: detailByAuctionRowIdStmt.get(auction.id) || null,
+    detail,
     images: imagesByAuctionRowIdStmt.all(auction.id),
     priceHistory,
   };
