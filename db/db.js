@@ -59,6 +59,8 @@ db.exec(`
     sort_order INTEGER NOT NULL,
     downloaded_at TEXT NOT NULL
   );
+
+  CREATE INDEX IF NOT EXISTS idx_auction_images_auction ON auction_images(auction_id, sort_order);
 `);
 
 const auctionColumns = db.prepare('PRAGMA table_info(auctions)').all();
