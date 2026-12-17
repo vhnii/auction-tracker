@@ -38,6 +38,8 @@ app.get('/', (req, res) => {
       url: row.url,
       catastralUnits: (row.catastral_unit || '').split(' ').filter(Boolean),
       startingPrice: formatPrice(row.starting_price),
+      currentPrice: row.latest_price != null ? formatPrice(row.latest_price) : null,
+      priceRaised: row.latest_price != null && row.latest_price > row.starting_price,
       timeLeft: row.time_left || '',
       priceValue: row.starting_price,
       daysLeft: parseDaysLeft(row.time_left || ''),

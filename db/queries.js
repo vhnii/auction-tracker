@@ -39,28 +39,32 @@ const endAuctionStmt = db.prepare(`UPDATE auctions SET ended_at = ? WHERE id = ?
 const auctionsByStatusStmt = {
   active: db.prepare(`
     SELECT a.auction_id, a.title, a.url, a.catastral_unit, a.starting_price, a.time_left, a.ended_at, a.ends_at, a.outcome, a.phase,
-      (SELECT local_path FROM auction_images i WHERE i.auction_id = a.id ORDER BY sort_order LIMIT 1) AS thumbnail
+      (SELECT local_path FROM auction_images i WHERE i.auction_id = a.id ORDER BY sort_order LIMIT 1) AS thumbnail,
+      (SELECT price FROM price_history p WHERE p.auction_id = a.id ORDER BY scraped_at DESC LIMIT 1) AS latest_price
     FROM auctions a
     WHERE a.ended_at IS NULL AND a.phase = 'active'
     ORDER BY a.last_seen_at DESC
   `),
   ended: db.prepare(`
     SELECT a.auction_id, a.title, a.url, a.catastral_unit, a.starting_price, a.time_left, a.ended_at, a.ends_at, a.outcome, a.phase,
-      (SELECT local_path FROM auction_images i WHERE i.auction_id = a.id ORDER BY sort_order LIMIT 1) AS thumbnail
+      (SELECT local_path FROM auction_images i WHERE i.auction_id = a.id ORDER BY sort_order LIMIT 1) AS thumbnail,
+      (SELECT price FROM price_history p WHERE p.auction_id = a.id ORDER BY scraped_at DESC LIMIT 1) AS latest_price
     FROM auctions a
     WHERE a.ended_at IS NOT NULL
     ORDER BY a.ended_at DESC
   `),
   upcoming: db.prepare(`
     SELECT a.auction_id, a.title, a.url, a.catastral_unit, a.starting_price, a.time_left, a.ended_at, a.ends_at, a.outcome, a.phase,
-      (SELECT local_path FROM auction_images i WHERE i.auction_id = a.id ORDER BY sort_order LIMIT 1) AS thumbnail
+      (SELECT local_path FROM auction_images i WHERE i.auction_id = a.id ORDER BY sort_order LIMIT 1) AS thumbnail,
+      (SELECT price FROM price_history p WHERE p.auction_id = a.id ORDER BY scraped_at DESC LIMIT 1) AS latest_price
     FROM auctions a
     WHERE a.ended_at IS NULL AND a.phase = 'registration'
     ORDER BY a.last_seen_at DESC
   `),
   all: db.prepare(`
     SELECT a.auction_id, a.title, a.url, a.catastral_unit, a.starting_price, a.time_left, a.ended_at, a.ends_at, a.outcome, a.phase,
-      (SELECT local_path FROM auction_images i WHERE i.auction_id = a.id ORDER BY sort_order LIMIT 1) AS thumbnail
+      (SELECT local_path FROM auction_images i WHERE i.auction_id = a.id ORDER BY sort_order LIMIT 1) AS thumbnail,
+      (SELECT price FROM price_history p WHERE p.auction_id = a.id ORDER BY scraped_at DESC LIMIT 1) AS latest_price
     FROM auctions a
     ORDER BY a.last_seen_at DESC
   `),

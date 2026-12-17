@@ -128,9 +128,14 @@ html(lang="et")
                       a(href=`/auction/${item.id}`)= item.title
 
                     div(class="mt-auto space-y-3")
-                      div
-                        div(class="text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-0.5") Alghind
-                        div(class="text-lg font-black text-slate-900 font-mono tracking-tight tabular-nums")= item.startingPrice
+                      div(class="flex items-end justify-between sm:justify-start gap-8")
+                        div
+                          div(class="text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-0.5") Alghind
+                          div(class="text-lg font-black text-slate-900 font-mono tracking-tight tabular-nums")= item.startingPrice
+                        if item.priceRaised
+                          div(class="text-right sm:text-left")
+                            div(class="text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-0.5") Hetkehind
+                            div(class="text-lg font-black text-slate-900 font-mono tracking-tight tabular-nums")= item.currentPrice
 
                       div(class="flex items-center justify-between pt-3 border-t border-slate-100")
                         if item.catastralUnits.length
