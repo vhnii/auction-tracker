@@ -39,10 +39,10 @@ html(lang="et")
             div
               div(class="text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-0.5") Alghind
               div(class="text-xl font-black text-slate-900 font-mono tracking-tight tabular-nums")= auction.startingPrice
-            if detail && detail.current_price
+            if auction.currentPrice
               div
                 div(class="text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-0.5") Hetkehind
-                div(class="text-xl font-black text-slate-900 font-mono tracking-tight tabular-nums")= detail.current_price
+                div(class="text-xl font-black text-slate-900 font-mono tracking-tight tabular-nums")= auction.currentPrice
             div
               div(class="text-[10px] font-medium text-slate-400 uppercase tracking-widest mb-0.5")= auction.upcoming ? 'Algab' : 'Aega jäänud'
               div(class="text-sm font-semibold text-slate-700 font-mono tabular-nums")= auction.timeLeft

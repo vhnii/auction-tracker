@@ -87,7 +87,7 @@ app.get('/auction/:id', (req, res) => {
   const data = getAuctionWithDetail(req.params.id);
   if (!data) return res.status(404).send('Oksjonit ei leitud');
 
-  const { auction, detail, images, priceHistory } = data;
+  const { auction, detail, latestPrice, images, priceHistory } = data;
 
   const firstEntry = priceHistory[priceHistory.length - 1];
   const totalChangePct = priceHistory.length > 1 && firstEntry.price
@@ -103,6 +103,8 @@ app.get('/auction/:id', (req, res) => {
       startingPrice: formatPrice(auction.starting_price),
       timeLeft: auction.time_left || '',
       upcoming: auction.phase === 'registration',
+      // detail page is scraped only once, so prefer the listing feed's latest price
+      currentPrice: latestPrice !== null ? formatPrice(latestPrice) : detail?.current_price || null,
     },
     detail,
     images: images.map((img) => ({

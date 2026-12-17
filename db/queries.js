@@ -323,6 +323,7 @@ export function getAuctionWithDetail(publicId) {
   return {
     auction,
     detail,
+    latestPrice: latestSnapshotStmt.get(auction.id)?.price ?? null,
     images: imagesByAuctionRowIdStmt.all(auction.id),
     priceHistory,
   };
