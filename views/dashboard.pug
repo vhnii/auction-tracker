@@ -70,6 +70,14 @@ html(lang="et")
               i(data-lucide=(sort === 'price-desc' ? 'list-sort-descending' : 'list-sort-ascending') style="width:14px;height:14px" class="absolute left-2.5 text-slate-400 pointer-events-none")
 
             div(class="relative flex-shrink-0")
+              button#notif-bell(type="button" title="Teavitused" class="relative flex items-center p-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 transition-colors")
+                i(data-lucide="bell" style="width:15px;height:15px")
+                span#notif-badge(class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center")
+              div#notif-panel(class="hidden absolute right-0 top-full mt-1 w-80 max-h-96 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg z-20")
+                div(class="px-3 py-2 text-[10px] font-semibold text-slate-500 uppercase tracking-widest border-b border-slate-100") Teavitused
+                div#notif-list
+
+            div(class="relative flex-shrink-0")
               div(class="flex")
                 button#scrape-btn(type="button" onclick="scrapeNow()" class="flex items-center gap-1.5 px-3 py-2 rounded-l-xl border border-slate-200 bg-slate-50 text-sm text-slate-700 hover:border-slate-300 transition-colors")
                   i(data-lucide="refresh-cw" style="width:14px;height:14px")
@@ -158,6 +166,7 @@ html(lang="et")
                 i(data-lucide="loader-2" style="width:14px;height:14px" class="animate-spin")
                 span Laen rohkem...
 
+    script(src="/static/notifications.js")
     script.
       lucide.createIcons();
 

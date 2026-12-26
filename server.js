@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseDaysLeft, parseDurationMs, formatPrice, formatPercent, formatDate } from './utils/parse.js'
 import { toThumbPath } from './utils/images.js'
-import { getAuctions, getAuctionWithDetail, getFavoriteIds, addFavorite, removeFavorite } from './db/queries.js'
+import { getAuctions, getAuctionWithDetail, getFavoriteIds, addFavorite, removeFavorite, getNotificationSources } from './db/queries.js'
 import { startScheduler, runScrape } from './scheduler.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -15,6 +15,7 @@ function parseFilterNumber(value) {
 }
 app.set('view engine', 'pug');
 app.use('/images', express.static(path.join(__dirname, 'db', 'images')));
+app.use('/static', express.static(path.join(__dirname, 'public')));
 
 app.get('/', (req, res) => {
   const search = req.query.search || '';
@@ -143,6 +144,32 @@ app.put('/favorites/:id', (req, res) => {
 app.delete('/favorites/:id', (req, res) => {
   removeFavorite(req.params.id);
   res.sendStatus(204);
+})
+
+// Current notifications, derived on the fly: favorited auctions ending within 24h and registration-phase auctions starting within 24h.
+
+app.get('/notifications', (req, res) => {
+  const HOUR = 60 * 60 * 1000;
+  const now = Date.now();
+  const events = [];
+
+  for (const row of getNotificationSources()) {
+    if (row.phase === 'registration') {
+      const startsAt = new Date(row.last_seen_at).getTime() + parseDurationMs(row.time_left || '');
+      if (startsAt > now && startsAt - now <= 24 * HOUR) {
+        events.push({ key: `${row.auction_id}:start`, type: 'starting', id: row.auction_id, title: row.title, at: new Date(startsAt).toISOString() });
+      }
+    } else if (row.ends_at) {
+      const left = new Date(row.ends_at).getTime() - now;
+      if (left > 0 && left <= 24 * HOUR) {
+        const tier = left <= HOUR ? '1h' : '24h';
+        events.push({ key: `${row.auction_id}:end:${tier}`, type: 'ending', id: row.auction_id, title: row.title, at: row.ends_at });
+      }
+    }
+  }
+
+  events.sort((a, b) => a.at.localeCompare(b.at));
+  res.json(events);
 })
 
 app.post('/scrape', async (req, res) => {

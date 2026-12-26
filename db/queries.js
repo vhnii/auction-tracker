@@ -246,6 +246,20 @@ export function removeFavorite(auctionId) {
   removeFavoriteStmt.run(auctionId);
 }
 
+// Open auctions that can trigger a notification: favorited active ones (ending soon)
+// and every registration-phase one (starting soon).
+const notificationSourcesStmt = db.prepare(`
+  SELECT a.auction_id, a.title, a.phase, a.ends_at, a.time_left, a.last_seen_at
+  FROM auctions a
+  LEFT JOIN favorites f ON f.auction_id = a.auction_id
+  WHERE a.ended_at IS NULL
+    AND ((a.phase = 'active' AND f.auction_id IS NOT NULL) OR a.phase = 'registration')
+`);
+
+export function getNotificationSources() {
+  return notificationSourcesStmt.all();
+}
+
 export function getAuctionsNeedingOutcomeCheck() {
   return auctionsNeedingOutcomeCheckStmt.all();
 }
