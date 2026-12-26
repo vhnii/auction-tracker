@@ -6,6 +6,8 @@ html(lang="et")
     title OksjonTrack
     script(src="https://cdn.tailwindcss.com")
     script(src="https://unpkg.com/lucide@latest")
+    style.
+      .fav-btn.fav-on svg { fill: #f59e0b; color: #f59e0b; }
   body(class="min-h-screen bg-slate-50 flex" style="font-family: system-ui, -apple-system, sans-serif")
     form(method="get" action="/" class="flex w-full")
       div#sidebar-backdrop(class="fixed inset-0 z-30 bg-black/50 hidden md:hidden" onclick="toggleSidebar()")
@@ -26,6 +28,7 @@ html(lang="et")
               option(value="active" selected=(status === 'active')) Käimasolevad
               option(value="upcoming" selected=(status === 'upcoming')) Registreerimine avatud
               option(value="ended" selected=(status === 'ended')) Lõppenud
+              option(value="favorites" selected=(status === 'favorites')) Lemmikud
               option(value="all" selected=(status === 'all')) Kõik
 
           div
@@ -104,6 +107,8 @@ html(lang="et")
                       img(src=item.thumbnail alt="" loading="lazy" class="w-full h-full object-cover")
                     else
                       i(data-lucide="home" style="width:36px;height:36px;color:#e2e8f0")
+                    button(type="button" onclick=`toggleFavorite(event, '${item.id}')` title="Lemmik" class=`fav-btn ${item.isFavorite ? 'fav-on' : ''} absolute top-2.5 right-2.5 p-1.5 rounded-full bg-white/95 border border-slate-200 text-slate-400 hover:text-amber-500 shadow-sm transition-colors`)
+                      i(data-lucide="star" style="width:15px;height:15px")
                     div(class="absolute top-2.5 left-2.5")
                       if item.ended
                         if item.outcome === 'reappraisal'
@@ -175,6 +180,19 @@ html(lang="et")
 
       tickCountdowns();
       setInterval(tickCountdowns, 1000);
+
+      async function toggleFavorite(event, id) {
+        event.preventDefault();
+        event.stopPropagation();
+        const btn = event.currentTarget;
+        const wasOn = btn.classList.contains('fav-on');
+        const res = await fetch(`/favorites/${id}`, { method: wasOn ? 'DELETE' : 'PUT' });
+        if (!res.ok) return;
+        btn.classList.toggle('fav-on', !wasOn);
+        if (wasOn && new URLSearchParams(window.location.search).get('status') === 'favorites') {
+          btn.closest('article').remove();
+        }
+      }
 
       function toggleSidebar() {
         document.getElementById('filter-sidebar').classList.toggle('hidden');

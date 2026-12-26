@@ -62,6 +62,11 @@ db.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_auction_images_auction ON auction_images(auction_id, sort_order);
+
+  CREATE TABLE IF NOT EXISTS favorites (
+    auction_id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+  );
 `);
 
 const auctionColumns = db.prepare('PRAGMA table_info(auctions)').all();

@@ -6,6 +6,8 @@ html(lang="et")
     title= auction.title + ' — OksjonTrack'
     script(src="https://cdn.tailwindcss.com")
     script(src="https://unpkg.com/lucide@latest")
+    style.
+      .fav-btn.fav-on svg { fill: #f59e0b; color: #f59e0b; }
   body(class="min-h-screen bg-slate-50" style="font-family: system-ui, -apple-system, sans-serif")
     main(class="max-w-4xl mx-auto p-5 space-y-5")
       a(href="/" class="inline-flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 rounded-xl shadow-sm text-sm font-semibold text-slate-700 hover:text-slate-900 hover:border-slate-300 transition-colors")
@@ -28,7 +30,10 @@ html(lang="et")
             div(class="inline-flex items-center gap-1.5 px-2.5 py-1 mb-3 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-bold uppercase tracking-wide")
               i(data-lucide="alert-triangle" style="width:13px;height:13px")
               span= detail.status
-          h1(class="text-lg font-semibold text-slate-900 mb-3")= auction.title
+          div(class="flex items-start justify-between gap-3 mb-3")
+            h1(class="text-lg font-semibold text-slate-900")= auction.title
+            button(type="button" onclick=`toggleFavorite(event, '${auction.id}')` title="Lemmik" class=`fav-btn ${auction.isFavorite ? 'fav-on' : ''} flex-shrink-0 p-2 rounded-full border border-slate-200 text-slate-400 hover:text-amber-500 transition-colors`)
+              i(data-lucide="star" style="width:18px;height:18px")
           if priceChange
             div(class=`inline-flex items-center gap-1.5 px-2.5 py-1.5 mb-3 rounded-lg border text-sm font-bold ${priceChange.pct < 0 ? 'border-red-200 bg-red-50 text-red-700' : 'border-green-200 bg-green-50 text-green-700'}`)
               i(data-lucide=priceChange.pct < 0 ? 'trending-down' : 'trending-up' style="width:15px;height:15px")
@@ -156,6 +161,13 @@ html(lang="et")
 
     script.
       lucide.createIcons();
+
+      async function toggleFavorite(event, id) {
+        const btn = event.currentTarget;
+        const wasOn = btn.classList.contains('fav-on');
+        const res = await fetch(`/favorites/${id}`, { method: wasOn ? 'DELETE' : 'PUT' });
+        if (res.ok) btn.classList.toggle('fav-on', !wasOn);
+      }
 
     if images.length
       script.

@@ -68,7 +68,19 @@ const auctionsByStatusStmt = {
     FROM auctions a
     ORDER BY a.last_seen_at DESC
   `),
+  favorites: db.prepare(`
+    SELECT a.auction_id, a.title, a.url, a.catastral_unit, a.starting_price, a.time_left, a.ended_at, a.ends_at, a.outcome, a.phase,
+      (SELECT local_path FROM auction_images i WHERE i.auction_id = a.id ORDER BY sort_order LIMIT 1) AS thumbnail,
+      (SELECT price FROM price_history p WHERE p.auction_id = a.id ORDER BY scraped_at DESC LIMIT 1) AS latest_price
+    FROM auctions a
+    JOIN favorites f ON f.auction_id = a.auction_id
+    ORDER BY f.created_at DESC
+  `),
 };
+
+const favoriteIdsStmt = db.prepare('SELECT auction_id FROM favorites');
+const addFavoriteStmt = db.prepare('INSERT OR IGNORE INTO favorites (auction_id, created_at) VALUES (?, ?)');
+const removeFavoriteStmt = db.prepare('DELETE FROM favorites WHERE auction_id = ?');
 
 const auctionsNeedingOutcomeCheckStmt = db.prepare(`
   SELECT id, auction_id, url FROM auctions WHERE ended_at IS NOT NULL AND outcome IS NULL
@@ -220,6 +232,18 @@ export function recordUpcomingAuctions(items) {
 export function getAuctions(status = 'active') {
   const stmt = auctionsByStatusStmt[status] || auctionsByStatusStmt.active;
   return stmt.all();
+}
+
+export function getFavoriteIds() {
+  return new Set(favoriteIdsStmt.all().map((r) => r.auction_id));
+}
+
+export function addFavorite(auctionId) {
+  addFavoriteStmt.run(auctionId, new Date().toISOString());
+}
+
+export function removeFavorite(auctionId) {
+  removeFavoriteStmt.run(auctionId);
 }
 
 export function getAuctionsNeedingOutcomeCheck() {

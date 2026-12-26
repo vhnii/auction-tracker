@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseDaysLeft, parseDurationMs, formatPrice, formatPercent, formatDate } from './utils/parse.js'
 import { toThumbPath } from './utils/images.js'
-import { getAuctions, getAuctionWithDetail } from './db/queries.js'
+import { getAuctions, getAuctionWithDetail, getFavoriteIds, addFavorite, removeFavorite } from './db/queries.js'
 import { startScheduler, runScrape } from './scheduler.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -22,7 +22,7 @@ app.get('/', (req, res) => {
   const priceMax = req.query.priceMax || '';
   const time = req.query.time || '';
   const sort = req.query.sort || 'time-asc';
-  const status = ['active', 'ended', 'upcoming', 'all'].includes(req.query.status) ? req.query.status : 'active';
+  const status = ['active', 'ended', 'upcoming', 'all', 'favorites'].includes(req.query.status) ? req.query.status : 'active';
 
   const q = search.toLowerCase();
   const min = parseFilterNumber(priceMin);
@@ -30,10 +30,12 @@ app.get('/', (req, res) => {
   const maxDays = parseFilterNumber(time);
 
   const rows = getAuctions(status);
+  const favoriteIds = getFavoriteIds();
 
   const items = rows
     .map((row) => ({
       id: row.auction_id,
+      isFavorite: favoriteIds.has(row.auction_id),
       title: row.title,
       url: row.url,
       catastralUnits: (row.catastral_unit || '').split(' ').filter(Boolean),
@@ -99,6 +101,7 @@ app.get('/auction/:id', (req, res) => {
   res.render('auction-detail', {
     auction: {
       id: auction.auction_id,
+      isFavorite: getFavoriteIds().has(auction.auction_id),
       title: auction.title,
       url: auction.url,
       catastralUnits: (auction.catastral_unit || '').split(' ').filter(Boolean),
@@ -130,6 +133,16 @@ app.get('/auction/:id', (req, res) => {
         }
       : null,
   });
+})
+
+app.put('/favorites/:id', (req, res) => {
+  addFavorite(req.params.id);
+  res.sendStatus(204);
+})
+
+app.delete('/favorites/:id', (req, res) => {
+  removeFavorite(req.params.id);
+  res.sendStatus(204);
 })
 
 app.post('/scrape', async (req, res) => {
