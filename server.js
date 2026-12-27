@@ -157,7 +157,7 @@ app.get('/notifications', (req, res) => {
     if (row.phase === 'registration') {
       const startsAt = new Date(row.last_seen_at).getTime() + parseDurationMs(row.time_left || '');
       if (startsAt > now && startsAt - now <= 24 * HOUR) {
-        events.push({ key: `${row.auction_id}:start`, type: 'starting', id: row.auction_id, title: row.title, at: new Date(startsAt).toISOString() });
+        events.push({ key: `${row.auction_id}:start`, type: 'starting', id: row.auction_id, title: row.title, at: new Date(startsAt).toISOString(), price: formatPrice(row.starting_price) });
       }
     } else if (row.ends_at) {
       const left = new Date(row.ends_at).getTime() - now;

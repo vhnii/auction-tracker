@@ -20,7 +20,7 @@
 
   function message(e) {
     return e.type === 'starting'
-      ? `Algab ~${formatLeft(e.at)} pärast`
+      ? `Algab ~${formatLeft(e.at)} pärast · Alghind ${e.price}`
       : `Lõpeb ${formatLeft(e.at)} pärast`;
   }
 
