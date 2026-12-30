@@ -9,7 +9,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const IMAGES_DIR = path.join(__dirname, 'db', 'images');
 
 const CLOSING_WINDOW_MS = 15 * 60 * 1000;
-const WATCH_INTERVAL_MS = 2 * 60 * 1000;
+const WATCH_TICK_MS = 10 * 1000;
+const CLOSING_SCRAPE_INTERVAL_MS = 2 * 60 * 1000;
+// the site only shows whole minutes, so the real end can be up to 60s after ends_at
+const END_GRACE_MS = 65 * 1000;
+const OVERDUE_SCRAPE_INTERVAL_MS = 30 * 1000;
+const OUTCOME_RECHECK_MS = 24 * 60 * 60 * 1000;
 const DETAIL_REQUEST_DELAY_MS = 400;
 
 function sleep(ms) {
@@ -111,15 +116,20 @@ export function startScheduler() {
 
   cron.schedule('0 8,20 * * *', runScrape);
 
+  let lastWatchScrapeAt = 0;
   setInterval(async () => {
     const soonestEndsAt = getSoonestEndsAt();
     if (!soonestEndsAt) return;
 
     const msUntilEnd = new Date(soonestEndsAt).getTime() - Date.now();
-    if (msUntilEnd <= CLOSING_WINDOW_MS) {
-      await runScrape({ quick: true });
-    }
-  }, WATCH_INTERVAL_MS);
+    if (msUntilEnd > CLOSING_WINDOW_MS) return;
+
+    const interval = msUntilEnd <= -END_GRACE_MS ? OVERDUE_SCRAPE_INTERVAL_MS : CLOSING_SCRAPE_INTERVAL_MS;
+    if (Date.now() - lastWatchScrapeAt < interval) return;
+
+    lastWatchScrapeAt = Date.now();
+    await runScrape({ quick: true });
+  }, WATCH_TICK_MS);
 
   console.log('Scheduler started: 08:00/20:00 baseline + closing-window watcher');
 }
