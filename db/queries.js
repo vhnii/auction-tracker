@@ -83,7 +83,8 @@ const addFavoriteStmt = db.prepare('INSERT OR IGNORE INTO favorites (auction_id,
 const removeFavoriteStmt = db.prepare('DELETE FROM favorites WHERE auction_id = ?');
 
 const auctionsNeedingOutcomeCheckStmt = db.prepare(`
-  SELECT id, auction_id, url FROM auctions WHERE ended_at IS NOT NULL AND outcome IS NULL
+  SELECT id, auction_id, url FROM auctions
+  WHERE ended_at IS NOT NULL AND (outcome IS NULL OR (outcome = 'concluded' AND ended_at > ?))
 `);
 
 const setOutcomeStmt = db.prepare(`UPDATE auctions SET outcome = ? WHERE id = ?`);
@@ -260,8 +261,9 @@ export function getNotificationSources() {
   return notificationSourcesStmt.all();
 }
 
-export function getAuctionsNeedingOutcomeCheck() {
-  return auctionsNeedingOutcomeCheckStmt.all();
+// recheckSince: also return auctions marked 'concluded' that ended after this ISO time
+export function getAuctionsNeedingOutcomeCheck(recheckSince) {
+  return auctionsNeedingOutcomeCheckStmt.all(recheckSince);
 }
 
 export function setAuctionOutcome(auctionRowId, outcome) {

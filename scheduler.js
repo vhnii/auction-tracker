@@ -52,8 +52,11 @@ async function scrapeMissingDetails() {
   }
 }
 
-async function checkEndedAuctionOutcomes() {
-  const pending = getAuctionsNeedingOutcomeCheck();
+// recheckRecent: an outcome checked seconds after the end may be 'concluded' only
+// because the site hadn't updated the page yet, so look at recent ones again.
+async function checkEndedAuctionOutcomes({ recheckRecent }) {
+  const recheckSince = new Date(Date.now() - (recheckRecent ? OUTCOME_RECHECK_MS : 0)).toISOString();
+  const pending = getAuctionsNeedingOutcomeCheck(recheckSince);
   let reappraisalCount = 0;
   let concludedCount = 0;
 
@@ -79,9 +82,9 @@ async function checkEndedAuctionOutcomes() {
 
 let isScraping = false;
 
-// quick: only the active-auction listing + missing details/images.
-// Full runs also scrape upcoming (registration-open) auctions and check
-// outcomes of ended auctions — needed twice a day, not on every refresh.
+// quick: only the active-auction listing, missing details/images and outcomes
+// of newly ended auctions. Full runs also scrape upcoming (registration-open)
+// auctions and re-check recent outcomes — needed twice a day, not on every refresh.
 export async function runScrape({ quick = false } = {}) {
   if (isScraping) {
     console.log('[scrape] skipped: already running');
@@ -101,9 +104,7 @@ export async function runScrape({ quick = false } = {}) {
     }
 
     await scrapeMissingDetails();
-    if (!quick) {
-      await checkEndedAuctionOutcomes();
-    }
+    await checkEndedAuctionOutcomes({ recheckRecent: !quick });
   } catch (err) {
     console.error('[scrape] run failed:', err);
   } finally {
