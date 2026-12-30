@@ -109,7 +109,7 @@ html(lang="et")
           else
             div#auction-grid(class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4")
               each item in items
-                article(class="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:shadow-xl transition-all duration-200 flex flex-col")
+                article(data-auction-id=item.id data-outcome-pending=(item.ended && !item.outcome) class="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:shadow-xl transition-all duration-200 flex flex-col")
                   a(href=`/auction/${item.id}` class="relative aspect-[4/3] bg-slate-100 flex items-center justify-center flex-shrink-0 overflow-hidden")
                     if item.thumbnail
                       img(src=item.thumbnail alt="" loading="lazy" class="w-full h-full object-cover")
@@ -183,12 +183,50 @@ html(lang="et")
       function tickCountdowns() {
         const now = Date.now();
         document.querySelectorAll('[data-ends-at]').forEach((el) => {
-          el.textContent = formatCountdown(new Date(el.dataset.endsAt).getTime() - now);
+          const msLeft = new Date(el.dataset.endsAt).getTime() - now;
+          el.textContent = msLeft > 0 ? formatCountdown(msLeft) : 'Kontrollin tulemust…';
+          const card = el.closest('article');
+          if (card && msLeft <= 0) awaitingResult.add(card.dataset.auctionId);
         });
+      }
+
+      // cards whose countdown ran out, until the server knows the new end time or the outcome
+      const awaitingResult = new Set();
+
+      async function checkResults() {
+        let changed = false;
+
+        for (const id of [...awaitingResult]) {
+          const card = document.querySelector(`article[data-auction-id="${id}"]`);
+          if (!card) {
+            awaitingResult.delete(id);
+            continue;
+          }
+
+          const fresh = (await fetchPage(`/?status=all&id=${id}`)).querySelector('article');
+          const endsAt = fresh?.querySelector('[data-ends-at]')?.dataset.endsAt;
+          if (!fresh || (endsAt && new Date(endsAt).getTime() <= Date.now())) continue;
+
+          card.replaceWith(fresh);
+          changed = true;
+          if (!fresh.hasAttribute('data-outcome-pending')) awaitingResult.delete(id);
+        }
+
+        if (!changed) return;
+        const doc = await fetchPage(window.location.pathname + window.location.search);
+        document.getElementById('stats-bar').replaceWith(doc.getElementById('stats-bar'));
+        lucide.createIcons();
+        tickCountdowns();
+      }
+
+      async function fetchPage(url) {
+        const res = await fetch(url);
+        return new DOMParser().parseFromString(await res.text(), 'text/html');
       }
 
       tickCountdowns();
       setInterval(tickCountdowns, 1000);
+      setInterval(() => checkResults().catch((err) => console.error('Result check failed:', err)), 15000);
 
       async function toggleFavorite(event, id) {
         event.preventDefault();

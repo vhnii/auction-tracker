@@ -30,7 +30,8 @@ app.get('/', (req, res) => {
   const max = parseFilterNumber(priceMax);
   const maxDays = parseFilterNumber(time);
 
-  const rows = getAuctions(status);
+  // ?id= renders a single card, used by the dashboard to refresh an ended auction
+  const rows = getAuctions(status).filter((row) => !req.query.id || row.auction_id === req.query.id);
   const favoriteIds = getFavoriteIds();
 
   const items = rows
