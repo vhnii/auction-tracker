@@ -109,6 +109,8 @@ app.get('/auction/:id', (req, res) => {
       startingPrice: formatPrice(auction.starting_price),
       timeLeft: auction.time_left || '',
       upcoming: auction.phase === 'registration',
+      ended: Boolean(auction.ended_at),
+      reappraisal: auction.outcome === 'reappraisal',
       // detail page is scraped only once, so prefer the listing feed's latest price
       currentPrice: latestPrice !== null ? formatPrice(latestPrice) : detail?.current_price || null,
     },
