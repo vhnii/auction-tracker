@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseDaysLeft, parseDurationMs, formatPrice, formatPercent, formatDate } from './utils/parse.js'
 import { toThumbPath } from './utils/images.js'
-import { getAuctions, getAuctionWithDetail, getFavoriteIds, addFavorite, removeFavorite, getNotificationSources } from './db/queries.js'
+import { getAuctions, getAuctionWithDetail, getFavoriteIds, addFavorite, removeFavorite, getNotificationSources, getCadastralLocations } from './db/queries.js'
 import { startScheduler, runScrape } from './scheduler.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -13,28 +13,17 @@ function parseFilterNumber(value) {
   const n = Number(value);
   return value === '' || Number.isNaN(n) ? null : n;
 }
-app.set('view engine', 'pug');
-app.use('/images', express.static(path.join(__dirname, 'db', 'images')));
-app.use('/static', express.static(path.join(__dirname, 'public')));
-
-app.get('/', (req, res) => {
-  const search = req.query.search || '';
-  const priceMin = req.query.priceMin || '';
-  const priceMax = req.query.priceMax || '';
-  const time = req.query.time || '';
-  const sort = req.query.sort || 'time-asc';
-  const status = ['active', 'ended', 'upcoming', 'all', 'favorites'].includes(req.query.status) ? req.query.status : 'active';
+// Shared by the dashboard and the map: turns DB rows into view items and applies the filters in the query string.
+function getFilteredItems(rows, query) {
+  const { search = '', priceMin = '', priceMax = '', time = '', sort = 'time-asc' } = query;
 
   const q = search.toLowerCase();
   const min = parseFilterNumber(priceMin);
   const max = parseFilterNumber(priceMax);
   const maxDays = parseFilterNumber(time);
-
-  // ?id= renders a single card, used by the dashboard to refresh an ended auction
-  const rows = getAuctions(status).filter((row) => !req.query.id || row.auction_id === req.query.id);
   const favoriteIds = getFavoriteIds();
 
-  const items = rows
+  return rows
     .map((row) => ({
       id: row.auction_id,
       isFavorite: favoriteIds.has(row.auction_id),
@@ -46,6 +35,7 @@ app.get('/', (req, res) => {
       priceRaised: row.latest_price != null && row.latest_price > row.starting_price,
       timeLeft: row.time_left || '',
       priceValue: row.starting_price,
+      latestPriceValue: row.latest_price ?? row.starting_price,
       daysLeft: parseDaysLeft(row.time_left || ''),
       durationMs: parseDurationMs(row.time_left || ''),
       endsAt: row.ends_at || null,
@@ -65,6 +55,23 @@ app.get('/', (req, res) => {
       if (sort === 'price-desc') return b.priceValue - a.priceValue;
       return a.durationMs - b.durationMs;
     });
+}
+
+app.set('view engine', 'pug');
+app.use('/images', express.static(path.join(__dirname, 'db', 'images')));
+app.use('/static', express.static(path.join(__dirname, 'public')));
+
+app.get('/', (req, res) => {
+  const search = req.query.search || '';
+  const priceMin = req.query.priceMin || '';
+  const priceMax = req.query.priceMax || '';
+  const time = req.query.time || '';
+  const sort = req.query.sort || 'time-asc';
+  const status = ['active', 'ended', 'upcoming', 'all', 'favorites'].includes(req.query.status) ? req.query.status : 'active';
+
+  // ?id= renders a single card, used by the dashboard to refresh an ended auction
+  const rows = getAuctions(status).filter((row) => !req.query.id || row.auction_id === req.query.id);
+  const items = getFilteredItems(rows, req.query);
 
   const soonestItem = items.length
     ? items.reduce((min, i) => (i.durationMs < min.durationMs ? i : min))
@@ -87,6 +94,38 @@ app.get('/', (req, res) => {
   const hasMore = page * PAGE_SIZE < items.length;
 
   res.render('dashboard', { items: pageItems, stats, search, priceMin, priceMax, time, sort, status, hasActiveFilters, page, hasMore });
+})
+
+app.get('/map', (req, res) => {
+  res.render('map');
+})
+
+// Live auctions with coordinates, active and upcoming together: the map page itself toggles between them.
+app.get('/map/data', (req, res) => {
+  const rows = req.query.status === 'favorites'
+    ? getAuctions('favorites')
+    : [...getAuctions('active'), ...getAuctions('upcoming')];
+  const liveItems = getFilteredItems(rows, req.query).filter((item) => !item.ended);
+  const locations = getCadastralLocations();
+
+  const items = liveItems.flatMap((item) => {
+    // an auction can cover several cadastral units; one marker on the first located one is enough
+    const unit = item.catastralUnits.find((u) => locations.has(u));
+    if (!unit) return [];
+    return [{
+      id: item.id,
+      title: item.title,
+      price: item.latestPriceValue,
+      priceLabel: item.currentPrice || item.startingPrice,
+      timeLeft: item.timeLeft,
+      endsAt: item.endsAt,
+      upcoming: item.upcoming,
+      thumbnail: item.thumbnail,
+      ...locations.get(unit),
+    }];
+  });
+
+  res.json({ items, unlocatedCount: liveItems.length - items.length });
 })
 
 app.get('/auction/:id', (req, res) => {

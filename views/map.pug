@@ -1,0 +1,264 @@
+doctype html
+html(lang="et")
+  head
+    meta(charset="UTF-8")
+    meta(name="viewport" content="width=device-width, initial-scale=1.0")
+    title Kaart — OksjonTrack
+    script(src="https://cdn.tailwindcss.com")
+    script(src="https://unpkg.com/lucide@latest")
+    link(rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css")
+    link(rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css")
+    script(src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js")
+    script(src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js")
+    style.
+      .price-pin {
+        position: absolute; transform: translate(-50%, -100%); padding: 2px 7px; border-radius: 6px;
+        border: 1px solid white; box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+        font: 700 12px system-ui, sans-serif; white-space: nowrap;
+      }
+      .price-stack { position: absolute; transform: translate(-50%, -22px); display: grid; justify-items: center; gap: 2px; }
+      .price-stack .price-pin { position: static; transform: none; }
+      .price-pin.active { background: #f59e0b; color: #0f172a; }
+      .price-pin.upcoming { background: #1d4ed8; color: white; }
+      .cluster {
+        display: flex; align-items: center; justify-content: center; border-radius: 9999px;
+        background: #0f172a; color: white; border: 2px solid white; box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+        font: 700 13px system-ui, sans-serif;
+      }
+      /* plain CSS, not Tailwind: its CDN build adds styles only after the popup is in the page,
+         too late for Leaflet, which measures the popup to pan it into view */
+      .popup { width: 224px; display: grid; gap: 8px; color: #0f172a; font: 14px/1.4 system-ui, sans-serif; }
+      .popup img { width: 100%; height: 128px; object-fit: cover; border-radius: 8px; }
+      .popup-title { font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+      .popup-price { font-size: 18px; font-weight: 900; }
+      .popup-time { font-size: 12px; color: #475569; }
+      .popup-time span { font-weight: 600; font-variant-numeric: tabular-nums; }
+      .leaflet-container a.popup-link { padding: 8px 12px; border-radius: 8px; background: #0f172a; color: white; font-size: 12px; font-weight: 600; text-align: center; }
+      .leaflet-container a.popup-link:hover { background: #334155; }
+      /* sits on the popup's corner, so it doesn't cover the photo */
+      .leaflet-container a.leaflet-popup-close-button {
+        top: -12px; right: -12px; width: 36px; height: 36px; border-radius: 9999px;
+        background: white; color: #0f172a; box-shadow: 0 1px 5px rgba(0, 0, 0, .4); font: 700 26px/34px system-ui, sans-serif;
+      }
+      .leaflet-container a.leaflet-popup-close-button:hover { background: #e2e8f0; }
+  body(class="h-dvh flex flex-col bg-slate-50" style="font-family: system-ui, -apple-system, sans-serif")
+    header(class="flex items-center gap-x-4 gap-y-2 flex-wrap bg-white border-b border-slate-200 px-4 py-3")
+      a#back-link(href="/" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700 hover:border-slate-300 transition-colors")
+        i(data-lucide="arrow-left" style="width:15px;height:15px")
+        | Nimekiri
+      span#map-count(class="text-sm text-slate-700") Laen...
+      a#clear-filters(href="/map" class="hidden text-sm text-blue-600 hover:text-blue-800") Tühjenda filtrid
+      div(class="flex items-center gap-4 sm:ml-auto text-xs text-slate-600")
+        label(class="flex items-center gap-1.5 py-1 cursor-pointer")
+          input#show-active(type="checkbox" checked autocomplete="off" class="w-4 h-4 cursor-pointer" style="accent-color:#f59e0b")
+          | Käimasolev
+        label(class="flex items-center gap-1.5 py-1 cursor-pointer")
+          input#show-upcoming(type="checkbox" checked autocomplete="off" class="w-4 h-4 cursor-pointer" style="accent-color:#1d4ed8")
+          | Registreerimine avatud
+    div#map(class="flex-1 z-0")
+
+    script.
+      lucide.createIcons();
+
+      const REFRESH_MS = 30000;
+      const ESTONIA = [[57.6, 21.8], [59.6, 28.2]];
+
+      const params = new URLSearchParams(window.location.search);
+      document.getElementById('back-link').href = '/' + window.location.search;
+      if (['search', 'priceMin', 'priceMax', 'time'].some((name) => params.get(name))
+        || params.get('status') === 'favorites') {
+        document.getElementById('clear-filters').classList.remove('hidden');
+      }
+
+      const showActive = document.getElementById('show-active');
+      const showUpcoming = document.getElementById('show-upcoming');
+      if (params.get('status') === 'upcoming') showActive.checked = false;
+
+      const map = L.map('map', { maxBoundsViscosity: 1 }).fitBounds(ESTONIA);
+      // keep the view on Estonia; the padding leaves room for popups near the edges
+      map.setMinZoom(map.getZoom());
+      map.setMaxBounds(L.latLngBounds(ESTONIA).pad(0.5));
+      // Maa-amet's tiles are less than half the size of OpenStreetMap's; {-y} because TMS counts rows from the south
+      L.tileLayer('https://tiles.maaamet.ee/tm/tms/1.0.0/kaart@GMC/{z}/{x}/{-y}.png', {
+        maxZoom: 18,
+        attribution: 'Aluskaart ja katastriandmed: Maa- ja Ruumiamet',
+      }).addTo(map);
+
+      // groups up to this size list their prices instead of a count, once zoomed in far enough
+      const MAX_PRICE_STACK = 3;
+      const PRICE_STACK_MIN_ZOOM = 10;
+
+      const clusters = L.markerClusterGroup({
+        maxClusterRadius: (zoom) => (zoom < PRICE_STACK_MIN_ZOOM ? 70 : 45),
+        showCoverageOnHover: false,
+        // replaced by the clusterclick handler below
+        zoomToBoundsOnClick: false,
+        spiderfyOnMaxZoom: false,
+        iconCreateFunction: (cluster) => {
+          const count = cluster.getChildCount();
+          // _zoom: the zoom level this group is shown at
+          if (count <= MAX_PRICE_STACK && cluster._zoom >= PRICE_STACK_MIN_ZOOM) {
+            const items = cluster.getAllChildMarkers().map((marker) => marker.item).sort((a, b) => a.price - b.price);
+            return L.divIcon({
+              className: '',
+              iconSize: [0, 0],
+              html: `<div class="price-stack">${items.map(pricePin).join('')}</div>`,
+            });
+          }
+          const size = count < 10 ? 30 : count < 50 ? 38 : 46;
+          return L.divIcon({
+            className: '',
+            iconSize: [size, size],
+            html: `<div class="cluster" style="width:${size}px;height:${size}px">${count}</div>`,
+          });
+        },
+      }).addTo(map);
+
+      clusters.on('clusterclick clusterkeypress', (e) => {
+        if (e.type === 'clusterkeypress' && e.originalEvent.key !== 'Enter') return;
+
+        const pin = e.originalEvent.target.closest('[data-id]');
+        if (pin) {
+          markers.get(pin.dataset.id).getPopup().setLatLng(e.layer.getLatLng()).openOn(map);
+          return;
+        }
+
+        // auctions in the same building never come apart by zooming, so fan them out
+        const bounds = e.layer.getBounds();
+        if (bounds.getNorthEast().equals(bounds.getSouthWest())) e.layer.spiderfy();
+        else e.layer.zoomToBounds();
+      });
+
+      // zooming regroups the markers: keep an open popup attached to wherever its auction is now shown
+      clusters.on('animationend', () => {
+        for (const marker of markers.values()) {
+          if (!marker.isPopupOpen()) continue;
+          const shown = clusters.getVisibleParent(marker);
+          if (shown) marker.getPopup().setLatLng(shown.getLatLng());
+        }
+      });
+
+      function shortPrice(price) {
+        const format = (n) => n.toLocaleString('et-EE', { maximumFractionDigits: 1 });
+        if (price >= 999950) return format(price / 1000000) + 'M';
+        if (price >= 1000) return format(price / 1000) + 'K';
+        return format(price) + ' €';
+      }
+
+      function pricePin(item) {
+        return `<div class="price-pin ${item.upcoming ? 'upcoming' : 'active'}" data-id="${item.id}">${shortPrice(item.price)}</div>`;
+      }
+
+      function createIcon(item) {
+        return L.divIcon({
+          className: '',
+          iconSize: [0, 0],
+          html: pricePin(item),
+        });
+      }
+
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        node.className = className;
+        if (text) node.textContent = text;
+        return node;
+      }
+
+      function createPopup(item) {
+        const root = el('div', 'popup');
+        if (item.thumbnail) {
+          const img = el('img', '');
+          img.src = item.thumbnail;
+          img.alt = '';
+          root.append(img);
+        }
+        root.append(el('div', 'popup-title', item.title));
+        root.append(el('div', 'popup-price', item.priceLabel));
+
+        const time = el('div', 'popup-time', item.upcoming ? 'Algab: ' : 'Lõpeb: ');
+        const countdown = el('span', '', item.timeLeft);
+        if (item.endsAt) countdown.dataset.endsAt = item.endsAt;
+        time.append(countdown);
+        root.append(time);
+
+        const link = el('a', 'popup-link', 'Vaata oksjonit');
+        link.href = `/auction/${item.id}`;
+        link.target = '_blank';
+        root.append(link);
+
+        tickCountdowns(root);
+        return root;
+      }
+
+      function formatCountdown(ms) {
+        const totalSeconds = Math.floor(ms / 1000);
+        const days = Math.floor(totalSeconds / 86400);
+        const hours = Math.floor((totalSeconds % 86400) / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        if (days > 0) return `${days} p, ${hours} h ${minutes} m`;
+        return `${hours} h ${minutes} m ${totalSeconds % 60} s`;
+      }
+
+      function tickCountdowns(root) {
+        root.querySelectorAll('[data-ends-at]').forEach((node) => {
+          const msLeft = new Date(node.dataset.endsAt).getTime() - Date.now();
+          node.textContent = msLeft > 0 ? formatCountdown(msLeft) : 'Kontrollin tulemust…';
+        });
+      }
+
+      // auction id -> marker. Refreshes only touch what changed, so an open popup stays open.
+      const markers = new Map();
+      let data = null;
+
+      async function refresh() {
+        const res = await fetch('/map/data' + window.location.search);
+        if (!res.ok) throw new Error(`Map data request failed: ${res.status}`);
+        data = await res.json();
+        updateMarkers();
+      }
+
+      function updateMarkers() {
+        if (!data) return;
+        const items = data.items.filter((item) => (item.upcoming ? showUpcoming : showActive).checked);
+
+        const ids = new Set(items.map((item) => item.id));
+        const removed = [];
+        for (const [id, marker] of markers) {
+          if (ids.has(id)) continue;
+          marker.closePopup();
+          removed.push(marker);
+          markers.delete(id);
+        }
+        clusters.removeLayers(removed);
+
+        const added = [];
+        for (const item of items) {
+          const marker = markers.get(item.id);
+          if (!marker) {
+            const created = L.marker([item.lat, item.lon], { icon: createIcon(item), title: item.title });
+            created.item = item;
+            created.bindPopup(() => createPopup(created.item), { minWidth: 224, offset: [0, -16], autoPanPadding: [18, 18] });
+            markers.set(item.id, created);
+            added.push(created);
+          } else if (JSON.stringify(marker.item) !== JSON.stringify(item)) {
+            marker.item = item;
+            marker.setIcon(createIcon(item));
+            clusters.refreshClusters(marker);
+            if (marker.isPopupOpen()) marker.getPopup().update();
+          }
+        }
+        clusters.addLayers(added);
+
+        document.getElementById('map-count').textContent = `${items.length} oksjonit kaardil`
+          + (data.unlocatedCount ? ` (${data.unlocatedCount} asukohata)` : '');
+      }
+
+      showActive.addEventListener('change', updateMarkers);
+      showUpcoming.addEventListener('change', updateMarkers);
+
+      refresh().catch((err) => {
+        console.error('Map load failed:', err);
+        document.getElementById('map-count').textContent = 'Andmete laadimine ebaõnnestus';
+      });
+      setInterval(() => refresh().catch((err) => console.error('Map refresh failed:', err)), REFRESH_MS);
+      setInterval(() => tickCountdowns(document), 1000);

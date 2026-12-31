@@ -2,8 +2,9 @@ import cron from 'node-cron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scrapeAuctions, scrapeUpcomingAuctions, scrapeAuctionDetail } from './scraper.js';
-import { recordScrape, recordUpcomingAuctions, getSoonestEndsAt, getAuctionsMissingDetail, saveAuctionDetail, getAuctionsNeedingOutcomeCheck, setAuctionOutcome } from './db/queries.js';
+import { recordScrape, recordUpcomingAuctions, getSoonestEndsAt, getAuctionsMissingDetail, saveAuctionDetail, getAuctionsNeedingOutcomeCheck, setAuctionOutcome, getCadastralUnitsMissingLocation, saveCadastralLocations } from './db/queries.js';
 import { downloadImage } from './utils/images.js';
+import { geocodeCadastralUnits } from './utils/geocode.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const IMAGES_DIR = path.join(__dirname, 'db', 'images');
@@ -49,6 +50,21 @@ async function scrapeMissingDetails() {
 
   if (succeeded) {
     console.log(`[scrape] fetched details + images for ${succeeded} auctions`);
+  }
+}
+
+// Coordinates for the map. A failure here must not stop the rest of the scrape;
+// units still missing are retried on the next run.
+async function geocodeMissingUnits() {
+  const missing = getCadastralUnitsMissingLocation();
+  if (!missing.length) return;
+
+  try {
+    const locations = await geocodeCadastralUnits(missing);
+    saveCadastralLocations(locations);
+    console.log(`[scrape] located ${locations.length} of ${missing.length} new cadastral units`);
+  } catch (err) {
+    console.error('[scrape] failed to locate cadastral units:', err);
   }
 }
 
@@ -103,6 +119,7 @@ export async function runScrape({ quick = false } = {}) {
       console.log(`[scrape] recorded ${upcomingItems.length} upcoming (registration-open) items`);
     }
 
+    await geocodeMissingUnits();
     await scrapeMissingDetails();
     await checkEndedAuctionOutcomes({ recheckRecent: !quick });
   } catch (err) {

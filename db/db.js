@@ -67,6 +67,12 @@ db.exec(`
     auction_id TEXT PRIMARY KEY,
     created_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS cadastral_locations (
+    unit TEXT PRIMARY KEY,
+    lat REAL NOT NULL,
+    lon REAL NOT NULL
+  );
 `);
 
 const auctionColumns = db.prepare('PRAGMA table_info(auctions)').all();

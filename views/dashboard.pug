@@ -99,6 +99,9 @@ html(lang="et")
           div(class="flex items-baseline gap-1.5")
             span(class="text-sm font-bold text-slate-800 font-mono tabular-nums" data-ends-at=stats.soonestEndsAt)= stats.soonestLabel
             span(class="text-xs text-slate-400") lähim oksjon
+          a(href="/map" onclick="this.href = '/map' + window.location.search" class="sm:ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700 hover:border-slate-300 transition-colors")
+            i(data-lucide="map" style="width:14px;height:14px")
+            | Näita kaardil
 
         main(class="flex-1 p-5 overflow-y-auto")
           if items.length === 0

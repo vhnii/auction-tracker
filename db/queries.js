@@ -235,6 +235,27 @@ export function getAuctions(status = 'active') {
   return stmt.all();
 }
 
+const liveCadastralUnitsStmt = db.prepare('SELECT catastral_unit FROM auctions WHERE ended_at IS NULL AND catastral_unit IS NOT NULL');
+const cadastralLocationsStmt = db.prepare('SELECT unit, lat, lon FROM cadastral_locations');
+const insertCadastralLocationStmt = db.prepare('INSERT OR REPLACE INTO cadastral_locations (unit, lat, lon) VALUES (?, ?, ?)');
+
+// cadastral unit -> { lat, lon }
+export function getCadastralLocations() {
+  return new Map(cadastralLocationsStmt.all().map(({ unit, lat, lon }) => [unit, { lat, lon }]));
+}
+
+export function getCadastralUnitsMissingLocation() {
+  const known = getCadastralLocations();
+  const units = liveCadastralUnitsStmt.all().flatMap((row) => row.catastral_unit.split(' ').filter(Boolean));
+  return [...new Set(units)].filter((unit) => !known.has(unit));
+}
+
+export function saveCadastralLocations(locations) {
+  for (const { unit, lat, lon } of locations) {
+    insertCadastralLocationStmt.run(unit, lat, lon);
+  }
+}
+
 export function getFavoriteIds() {
   return new Set(favoriteIdsStmt.all().map((r) => r.auction_id));
 }
