@@ -21,6 +21,12 @@ function parseListingRows($) {
   return items;
 }
 
+// A page without any auctions (layout change, maintenance page, bot check, ...) can
+// still be a 200. Returning [] would make the caller mark every auction as ended.
+function assertNotEmpty(items, feed) {
+  if (!items.length) throw new Error(`No auctions found in the ${feed} listing, not saving it`);
+}
+
 export async function scrapeAuctions() {
   const response = await fetch('https://www.oksjonikeskus.ee/?varaliik=KI&offers=aktiiv&onpage=100');
   if (!response.ok) {
@@ -29,7 +35,9 @@ export async function scrapeAuctions() {
   const html = await response.text();
   const $ = cheerio.load(html);
 
-  return parseListingRows($);
+  const items = parseListingRows($);
+  assertNotEmpty(items, 'active');
+  return items;
 }
 
 const LISTING_PAGE_SIZE = 100;
@@ -50,6 +58,7 @@ export async function scrapeUpcomingAuctions() {
     if (rows.length < LISTING_PAGE_SIZE) break;
   }
 
+  assertNotEmpty(items, 'upcoming');
   return items;
 }
 
